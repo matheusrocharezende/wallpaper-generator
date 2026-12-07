@@ -1,0 +1,1336 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gerador de Wallpaper</title>
+<style>
+  :root {
+    --bg: #0e0e10;
+    --panel: #17171a;
+    --panel-2: #1f1f23;
+    --line: #2a2a30;
+    --text: #ececf0;
+    --muted: #8b8b96;
+    --accent: #cdf564;
+    --accent-ink: #121212;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    overflow: hidden;
+  }
+  /* ---------- Preview ---------- */
+  .stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 24px;
+    gap: 14px;
+  }
+  .stage header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .stage h1 { font-size: 18px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
+  .stage .meta { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+  .viewport {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .screen {
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 30px 80px -20px rgba(0,0,0,.8);
+    background: #000;
+  }
+  .screen canvas { display: block; width: 100%; height: 100%; }
+  .err { color: #ff8080; padding: 24px; }
+
+  /* ---------- Painel ---------- */
+  aside {
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    overflow-y: auto;
+    padding: 8px 18px 28px;
+  }
+  section { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  section:last-child { border-bottom: 0; }
+  h2 {
+    font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--muted); margin: 0 0 12px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; margin: 10px 0; }
+  .row label { color: var(--text); font-size: 13px; }
+  .row output { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; min-width: 36px; text-align: right; }
+  .row input[type=range] { grid-column: 1 / -1; }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; margin: 0;
+  }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: var(--line); }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--line); }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--text);
+    margin-top: -6px; border: 0; box-shadow: 0 1px 3px rgba(0,0,0,.5);
+  }
+  input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--text); border: 0; }
+  input[type=range]:disabled { opacity: .35; }
+
+  select, input[type=number] {
+    width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 13px;
+  }
+  select:focus, input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .colors { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .swatch { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); text-align: center; }
+  .swatch input[type=color] {
+    -webkit-appearance: none; appearance: none; width: 100%; aspect-ratio: 1; border: 1px solid rgba(255,255,255,.12);
+    border-radius: 10px; padding: 0; cursor: pointer; background: none;
+  }
+  .swatch input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+  .swatch input[type=color]::-webkit-color-swatch { border: 0; border-radius: 9px; }
+  .swatch input[type=color]::-moz-color-swatch { border: 0; border-radius: 9px; }
+
+  .styles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .style-btn {
+    position: relative; height: 58px; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; overflow: hidden;
+    color: #fff; font: inherit; font-size: 12px; font-weight: 600; text-align: left; padding: 8px 10px;
+    display: flex; align-items: flex-end; text-shadow: 0 1px 4px rgba(0,0,0,.6); transition: transform .15s, border-color .15s;
+  }
+  .style-btn:active { transform: scale(.97); }
+  .style-btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .preset {
+    border: 1px solid var(--line); background: var(--panel-2); border-radius: 10px; padding: 6px; cursor: pointer;
+    color: var(--text); font: inherit; font-size: 11px; display: flex; flex-direction: column; gap: 5px; align-items: stretch;
+    transition: border-color .15s, transform .15s;
+  }
+  .preset:hover { border-color: #444; }
+  .preset:active { transform: scale(.97); }
+  .preset .bar { height: 18px; border-radius: 6px; }
+
+  .btns { display: flex; gap: 8px; margin-top: 12px; }
+  button.ghost {
+    flex: 1; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 999px;
+    padding: 8px 10px; font: inherit; font-size: 12px; cursor: pointer; transition: background .15s, transform .15s;
+  }
+  button.ghost:hover { background: #26262b; }
+  button.ghost:active { transform: scale(.97); }
+  button.primary {
+    width: 100%; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 999px;
+    padding: 13px 16px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; margin-top: 14px;
+    transition: transform .15s, filter .15s;
+  }
+  button.primary:hover { filter: brightness(1.05); }
+  button.primary:active { transform: scale(.98); }
+  button.primary:disabled { opacity: .6; cursor: progress; }
+
+  .toggle { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; cursor: pointer; font-size: 13px; }
+  .toggle input { display: none; }
+  .toggle .sw { width: 36px; height: 22px; border-radius: 999px; background: var(--line); position: relative; transition: background .15s; flex: none; }
+  .toggle .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .toggle input:checked + .sw { background: var(--accent); }
+  .toggle input:checked + .sw::after { transform: translateX(14px); background: var(--accent-ink); }
+
+  .field { margin: 10px 0; }
+  .field > span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+
+  @media (max-width: 860px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; overflow: auto; height: auto; }
+    .stage { padding: 16px; height: 52vh; }
+    aside { border-left: 0; border-top: 1px solid var(--line); overflow: visible; padding: 4px 16px 32px; }
+  }
+  /* ---------- Modal de agradecimento ---------- */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,.65); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    opacity: 0; transition: opacity .2s;
+  }
+  .modal-backdrop.open { opacity: 1; }
+  .modal {
+    position: relative; width: 100%; max-width: 380px; max-height: calc(100vh - 32px); overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
+    padding: 28px 24px 22px; text-align: center; box-shadow: 0 30px 80px -20px rgba(0,0,0,.9);
+    transform: translateY(8px) scale(.98); transition: transform .2s;
+  }
+  .modal-backdrop.open .modal { transform: none; }
+  .modal h3 { margin: 0 0 6px; font-size: 19px; letter-spacing: -0.01em; }
+  .modal p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+  .modal .close {
+    position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 50%;
+    border: 0; background: var(--panel-2); color: var(--text); font-size: 18px; line-height: 1; cursor: pointer;
+  }
+  .modal .close:hover { background: #26262b; }
+  .modal .divider { height: 1px; background: var(--line); margin: 18px 0; }
+  .qr {
+    width: 196px; height: 196px; margin: 14px auto 10px; background: #fff; border-radius: 12px; padding: 8px;
+    display: flex; align-items: center; justify-content: center; color: #555; font-size: 12px;
+  }
+  .qr svg, .qr img { width: 100%; height: 100%; display: block; }
+  .pix-key { font-size: 12px; color: var(--muted); margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+  .pix-key strong { color: var(--text); font-weight: 600; }
+  .modal .mail { color: var(--accent); text-decoration: none; font-weight: 600; word-break: break-all; }
+  .modal .mail:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+  <main class="stage">
+    <header>
+      <h1>Gerador de Wallpaper · Geely EX5 EM-i</h1>
+      <span class="meta" id="meta"></span>
+    </header>
+    <div class="viewport" id="viewport">
+      <div class="screen" id="screen"><canvas id="preview"></canvas></div>
+    </div>
+  </main>
+
+  <aside id="panel">
+    <section>
+      <h2>Estilo</h2>
+      <div class="styles" id="styles"></div>
+    </section>
+
+    <section>
+      <h2>Cores</h2>
+      <div class="presets" id="presets"></div>
+      <div class="colors" id="colors"></div>
+      <div class="btns">
+        <button class="ghost" id="randColors">Cores aleatórias</button>
+        <button class="ghost" id="flipColors">Inverter ordem</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Forma</h2>
+      <div class="field" id="layoutField">
+        <span>Origem das faixas</span>
+        <select id="layout">
+          <option value="0">Topo + base (espelhado)</option>
+          <option value="1">Só no topo</option>
+          <option value="2">Só na base</option>
+          <option value="3">Esquerda + direita</option>
+          <option value="4">Só na esquerda</option>
+          <option value="5">Só na direita</option>
+        </select>
+      </div>
+      <div id="shapeSliders"></div>
+      <div class="btns">
+        <button class="ghost" id="newSeed">Nova variação</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Granulado</h2>
+      <label class="toggle"><span>Ativar granulado</span><input type="checkbox" id="grainOn"><span class="sw"></span></label>
+      <div id="grainSliders"></div>
+      <label class="toggle"><span>Granulado colorido</span><input type="checkbox" id="grainColor"><span class="sw"></span></label>
+    </section>
+
+    <section>
+      <h2>Acabamento</h2>
+      <label class="toggle"><span>Preto e cinza (dark)</span><input type="checkbox" id="mono"><span class="sw"></span></label>
+      <div id="finishSliders"></div>
+      <label class="toggle"><span>Animar prévia</span><input type="checkbox" id="animate"><span class="sw"></span></label>
+    </section>
+
+    <section>
+      <h2>Exportar</h2>
+      <div class="field">
+        <span>Tamanho</span>
+        <select id="size"></select>
+      </div>
+      <div class="two" id="customSize" hidden>
+        <div class="field"><span>Largura (px)</span><input type="number" id="cw" min="320" max="8192" value="2560"></div>
+        <div class="field"><span>Altura (px)</span><input type="number" id="ch" min="320" max="8192" value="1440"></div>
+      </div>
+      <div class="field">
+        <span>Formato</span>
+        <select id="format">
+          <option value="png">PNG (sem perdas)</option>
+          <option value="jpeg">JPEG (arquivo menor)</option>
+        </select>
+      </div>
+      <button class="primary" id="export">Baixar wallpaper</button>
+      <p class="hint">A central do EX5 EM-i tem 15,4". Se a imagem ficar com bordas ou cortada, confira a resolução nas configurações do carro e use "Personalizado".</p>
+      <div class="btns"><button class="ghost" id="reset">Restaurar padrão</button></div>
+    </section>
+  </aside>
+
+  <div class="modal-backdrop" id="thanks" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="thanksTitle">
+      <button class="close" id="thanksClose" aria-label="Fechar">×</button>
+      <h3 id="thanksTitle">Obrigado por usar o gerador! 💚</h3>
+      <p>Seu wallpaper foi baixado. Espero que fique incrível na tela do seu carro.</p>
+      <div class="divider"></div>
+      <p>Se quiser contribuir com o projeto, você pode ajudar com <strong>qualquer valor</strong> pelo Pix:</p>
+      <div class="qr" id="pixQr"></div>
+      <div class="pix-key">Chave Pix (CPF): <strong id="pixKey"></strong></div>
+      <button class="ghost" id="copyPix" style="width:100%">Copiar código Pix (copia e cola)</button>
+      <div class="divider"></div>
+      <p>Tem alguma sugestão de melhoria? Envie um email para<br>
+        <a class="mail" id="mailLink" href="#"></a></p>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ------------------------------------------------------------------
+  // Configuração
+  // ------------------------------------------------------------------
+  const SIZES = [
+    { label: "Central 15,4\" · 2560 × 1440 (2.5K 16:9)", w: 2560, h: 1440 },
+    { label: "Central 15,4\" · 2560 × 1600 (2.5K 16:10)", w: 2560, h: 1600 },
+    { label: "4K UHD · 3840 × 2160", w: 3840, h: 2160 },
+    { label: "Full HD · 1920 × 1080", w: 1920, h: 1080 },
+    { label: "Painel 10,2\" · 1920 × 720", w: 1920, h: 720 },
+    { label: "Celular · 1290 × 2796", w: 1290, h: 2796 },
+    { label: "Personalizado…", w: 0, h: 0 },
+  ];
+
+  const PRESETS = [
+    { name: "Festinha",  c: ["#1c1c1c", "#b9f3ff", "#7a72ff", "#ff4a4a", "#34b53a"] },
+    { name: "Pôr do sol", c: ["#140d12", "#fff1c9", "#ffb13b", "#ff3d6e", "#6a2bd8"] },
+    { name: "Oceano",    c: ["#060b14", "#d8fff6", "#2ee6c6", "#2a7bff", "#2a1a8f"] },
+    { name: "Neon",      c: ["#0b0b0f", "#ffffff", "#ff3df2", "#3d5bff", "#00e0a4"] },
+    { name: "Aurora",    c: ["#05110d", "#e9ffd6", "#8cff5a", "#16c2a3", "#5b2fbf"] },
+    { name: "Mono",      c: ["#111111", "#ffffff", "#bdbdbd", "#6e6e6e", "#2e2e2e"] },
+    { name: "Noite azul", c: ["#010208", "#7d9cff", "#2346b8", "#0c2470", "#06123f"] },
+    { name: "Crepúsculo", c: ["#0b0f24", "#e6463a", "#f2a3ae", "#a8c6ee", "#1a3cb0"] },
+    { name: "Entardecer", c: ["#031a2e", "#b8643f", "#d3aba4", "#a6a6bb", "#0c5d7e"] },
+    { name: "Seda",       c: ["#07060f", "#ffe6fb", "#ff6ad5", "#8a5cff", "#2b2a8f"] },
+    { name: "Pastel",     c: ["#1d1b3a", "#ffb38a", "#ff7eb6", "#7aa7ff", "#2fd3c7"] },
+    { name: "Boreal",     c: ["#020a10", "#e6fff4", "#46f0a8", "#13a5a0", "#2f2470"] },
+    { name: "Eclipse",    c: ["#020205", "#fff6e6", "#ffc070", "#ff6a3d", "#4a1660"] },
+    { name: "Prata",      c: ["#070707", "#ffffff", "#d6d6d6", "#7a7a7a", "#2c2c2c"] },
+    { name: "Esmeralda",  c: ["#0d0c1c", "#c9fff0", "#46dcb8", "#1f8580", "#1e2645"] },
+    { name: "Rubi",       c: ["#030102", "#ff9fb0", "#ff1f40", "#a5001c", "#360008"] },
+    { name: "Meia-noite", c: ["#000000", "#8fb4ff", "#2f5bff", "#10208a", "#050a2e"] },
+    { name: "Obsidiana",  c: ["#000000", "#f0b3ff", "#b026ff", "#4a0a8f", "#14031f"] },
+    { name: "Abismo",     c: ["#000000", "#7dfff0", "#00b3a1", "#00504d", "#001a1c"] },
+    { name: "Grafite",    c: ["#050505", "#8a8a8a", "#5c5c5c", "#333333", "#191919"] },
+    { name: "Carvão",     c: ["#000000", "#5e5e5e", "#3a3a3a", "#202020", "#0e0e0e"] },
+    { name: "Musgo",      c: ["#000000", "#c9d6a0", "#7a8c3c", "#4a5a24", "#1c2410"] },
+    { name: "Vermelho e preto", c: ["#000000", "#ff6b5e", "#d10f1a", "#7a0610", "#260204"] },
+    { name: "Musgo e vermelho", c: ["#000000", "#ff4a3d", "#a8201a", "#5f6e2c", "#1f2812"] },
+  ];
+
+  // Cada estilo: paleta sugerida e ajustes iniciais próprios
+  const STYLES = [
+    { name: "Arcos",   palette: "Festinha",   set: { warp: 0.18, contrast: 1, vignette: 0.25 },
+      thumb: "radial-gradient(60% 40% at 50% -5%, #7a72ff, #ff4a4a 45%, #34b53a 70%, transparent 85%), radial-gradient(60% 40% at 50% 105%, #7a72ff, #ff4a4a 45%, #34b53a 70%, transparent 85%), #1c1c1c" },
+    { name: "Brilho",  palette: "Noite azul", set: { warp: 0.1, contrast: 1, vignette: 0.1, grain: 0.18 },
+      thumb: "radial-gradient(45% 60% at 85% 15%, #1d3a9e, transparent 75%), radial-gradient(50% 60% at 25% 90%, #0b1a55, transparent 80%), #010208" },
+    { name: "Degradê", palette: "Crepúsculo", set: { warp: 0.12, contrast: 1.05, vignette: 0, grain: 0.18, angle: 64, bend: -0.25, shift: 0, spread: 0.85 },
+      thumb: "linear-gradient(160deg, #0b0f24 10%, #1a3cb0 40%, #a8c6ee 60%, #f2a3ae 78%, #e6463a)" },
+    { name: "Nuvens",  palette: "Entardecer", set: { warp: 0.15, contrast: 1.2, vignette: 0.1, grain: 0.18, angle: 86, shift: 0.04, spread: 1.0, turb: 0.9, stretch: 5, cscale: 1.2 },
+      thumb: "radial-gradient(60% 18% at 60% 50%, #a6a6bb, transparent), linear-gradient(175deg, #031a2e 10%, #0c5d7e 45%, #d3aba4 80%, #b8643f)" },
+    { name: "Ondas",   palette: "Seda",    set: { warp: 0.08, contrast: 1, vignette: 0.2, grain: 0.2 },
+      params: ["wcount", "wamp", "wfreq", "wthick", "wgap", "wy", "wtwist", "wint"],
+      thumb: "radial-gradient(70% 14% at 40% 52%, #ff6ad5, transparent), radial-gradient(60% 10% at 65% 60%, #8a5cff, transparent), #07060f" },
+    { name: "Malha",   palette: "Pastel",  set: { warp: 0.25, vignette: 0.05, grain: 0.15 },
+      params: ["msoft", "mspread"],
+      thumb: "radial-gradient(60% 70% at 20% 20%, #ff7eb6, transparent), radial-gradient(60% 70% at 85% 30%, #7aa7ff, transparent), radial-gradient(60% 70% at 60% 95%, #ffb38a, transparent), #2fd3c7" },
+    { name: "Aurora",  palette: "Boreal",  set: { warp: 0.06, contrast: 1, vignette: 0.2, grain: 0.2 },
+      params: ["ay", "aamp", "arays", "ahgt", "aint", "alayers"],
+      thumb: "linear-gradient(180deg, transparent 15%, #13a5a0 55%, #46f0a8 62%, transparent 70%), #020a10" },
+    { name: "Horizonte", palette: "Eclipse", set: { warp: 0, contrast: 1, vignette: 0.15, grain: 0.2 },
+      params: ["hy", "hr", "hth", "hatmo", "hint", "hfocus"],
+      thumb: "radial-gradient(120% 120% at 50% 175%, #020205 58%, #fff6e6 59.5%, #ff6a3d 62%, #4a1660 70%, #020205 82%)" },
+    { name: "Vidro canelado", palette: "Prata", set: { warp: 0.04, contrast: 1, vignette: 0.15, grain: 0.3, grainSize: 1.4 },
+      params: ["fn", "frefr", "fslant", "famp", "fth", "fy", "fshape", "fint", "fcurve", "forg", "fedge", "fscale"],
+      thumb: "repeating-linear-gradient(90deg, rgba(0,0,0,.55) 0 2px, transparent 2px 9px), radial-gradient(70% 30% at 60% 55%, #d6d6d6, #2c2c2c 60%, #070707)" },
+    { name: "Mármore", palette: "Rubi", set: { warp: 0.1, contrast: 1, vignette: 0.2, grain: 0.15 },
+      params: ["mbscale", "mbwarp", "mbcover", "mbtex", "mbint"],
+      thumb: "radial-gradient(40% 50% at 25% 30%, #ff1f40, transparent), radial-gradient(35% 40% at 70% 20%, #a5001c, transparent), radial-gradient(20% 25% at 40% 45%, #ff9fb0, transparent), #030102" },
+    { name: "Linha LED", palette: "Vermelho e preto", set: { warp: 0, contrast: 1, vignette: 0, grain: 0.15 },
+      params: ["ly", "lth", "lup", "ldown", "lint", "lfocus", "ltilt"],
+      thumb: "linear-gradient(180deg, #000 25%, #2a0004 45%, #b3101c 60%, #ff5a4a 62%, #000 63.5%)" },
+  ];
+
+  const COLOR_LABELS = ["Fundo", "Núcleo", "Meio", "Transição", "Brilho"];
+  const RAMP_LABELS  = ["Cor 1", "Cor 5", "Cor 4", "Cor 3", "Cor 2"];
+  const RAMP_ORDER   = [0, 4, 3, 2, 1];   // posição visual de cada cor nos estilos de degradê
+
+  const SLIDERS = {
+    shapeSliders: [
+      // Arcos
+      { key: "count",     label: "Faixas",             min: 1,    max: 10,  step: 1,     def: 4,     st: [0] },
+      { key: "reach",     label: "Alcance",            min: 0.05, max: 0.6, step: 0.005, def: 0.34,  st: [0] },
+      { key: "offset",    label: "Distância da borda", min: -0.15,max: 0.25,step: 0.005, def: 0.03,  st: [0] },
+      { key: "thick",     label: "Espessura",          min: 0.01, max: 0.25,step: 0.002, def: 0.055, st: [0] },
+      { key: "width",     label: "Largura",            min: 0.1,  max: 1.5, step: 0.01,  def: 0.62,  st: [0] },
+      { key: "taper",     label: "Afunilamento",       min: 0,    max: 0.9, step: 0.01,  def: 0.5,   st: [0] },
+      { key: "curve",     label: "Curvatura",          min: -0.3, max: 0.6, step: 0.005, def: 0.07,  st: [0] },
+      { key: "blur",      label: "Desfoque",           min: 0,    max: 1,   step: 0.01,  def: 0.62,  st: [0] },
+      { key: "intensity", label: "Intensidade",        min: 0.2,  max: 3,   step: 0.01,  def: 1.1,   st: [0] },
+      // Brilho
+      { key: "gx",        label: "Posição da luz (X)", min: 0,    max: 1,   step: 0.005, def: 0.85,  st: [1] },
+      { key: "gy",        label: "Posição da luz (Y)", min: 0,    max: 1,   step: 0.005, def: 0.12,  st: [1] },
+      { key: "gsize",     label: "Tamanho da luz",     min: 0.1,  max: 1.5, step: 0.01,  def: 0.55,  st: [1] },
+      { key: "gint",      label: "Intensidade",        min: 0.1,  max: 3,   step: 0.01,  def: 0.9,   st: [1] },
+      { key: "glow2",     label: "Luz secundária",     min: 0,    max: 1.5, step: 0.01,  def: 0.45,  st: [1] },
+      // Degradê / Nuvens
+      { key: "angle",     label: "Ângulo",             min: 0,    max: 360, step: 1,     def: 70,    st: [2, 3] },
+      { key: "spread",    label: "Extensão",           min: 0.3,  max: 3,   step: 0.01,  def: 1.0,   st: [2, 3] },
+      { key: "shift",     label: "Posição",            min: -0.6, max: 0.6, step: 0.005, def: 0,     st: [2, 3] },
+      { key: "bend",      label: "Curvatura",          min: -1.5, max: 1.5, step: 0.01,  def: 0.35,  st: [2] },
+      { key: "turb",      label: "Nuvens",             min: 0,    max: 1.5, step: 0.01,  def: 0.55,  st: [3] },
+      { key: "stretch",   label: "Alongamento",        min: 1,    max: 8,   step: 0.1,   def: 4,     st: [3] },
+      { key: "cscale",    label: "Escala das nuvens",  min: 0.3,  max: 4,   step: 0.01,  def: 1.2,   st: [3] },
+      // Ondas
+      { key: "wcount",    label: "Linhas",             min: 1,    max: 16,  step: 1,     def: 8,     st: [4] },
+      { key: "wamp",      label: "Amplitude",          min: 0,    max: 0.4, step: 0.005, def: 0.12,  st: [4] },
+      { key: "wfreq",     label: "Frequência",         min: 0.5,  max: 10,  step: 0.05,  def: 3,     st: [4] },
+      { key: "wthick",    label: "Espessura",          min: 0.004,max: 0.1, step: 0.001, def: 0.018, st: [4] },
+      { key: "wgap",      label: "Espaçamento",        min: 0,    max: 0.08,step: 0.001, def: 0.022, st: [4] },
+      { key: "wy",        label: "Altura",             min: 0,    max: 1,   step: 0.005, def: 0.55,  st: [4] },
+      { key: "wtwist",    label: "Torção",             min: 0,    max: 1.5, step: 0.01,  def: 0.35,  st: [4] },
+      { key: "wint",      label: "Intensidade",        min: 0.1,  max: 2,   step: 0.01,  def: 0.5,   st: [4] },
+      // Malha
+      { key: "msoft",     label: "Nitidez das cores",  min: 1,    max: 6,   step: 0.05,  def: 2.2,   st: [5] },
+      { key: "mspread",   label: "Dispersão",          min: 0.3,  max: 1.8, step: 0.01,  def: 1.1,   st: [5] },
+      // Aurora
+      { key: "ay",        label: "Altura da base",     min: 0,    max: 1,   step: 0.005, def: 0.62,  st: [6] },
+      { key: "aamp",      label: "Ondulação",          min: 0,    max: 0.6, step: 0.005, def: 0.2,   st: [6] },
+      { key: "arays",     label: "Raios",              min: 0,    max: 1,   step: 0.01,  def: 0.7,   st: [6] },
+      { key: "ahgt",      label: "Altura dos raios",   min: 0.03, max: 0.8, step: 0.005, def: 0.16,  st: [6] },
+      { key: "aint",      label: "Intensidade",        min: 0.1,  max: 3,   step: 0.01,  def: 0.65,  st: [6] },
+      { key: "alayers",   label: "Camadas",            min: 1,    max: 3,   step: 1,     def: 2,     st: [6] },
+      // Horizonte
+      { key: "hy",        label: "Altura do horizonte",min: 0,    max: 1,   step: 0.005, def: 0.62,  st: [7] },
+      { key: "hr",        label: "Raio do planeta",    min: 0.3,  max: 4,   step: 0.01,  def: 1.6,   st: [7] },
+      { key: "hth",       label: "Linha de luz",       min: 0.002,max: 0.05,step: 0.001, def: 0.008, st: [7] },
+      { key: "hatmo",     label: "Atmosfera",          min: 0.01, max: 0.5, step: 0.005, def: 0.12,  st: [7] },
+      { key: "hint",      label: "Intensidade",        min: 0.1,  max: 3,   step: 0.01,  def: 1.3,   st: [7] },
+      { key: "hfocus",    label: "Foco da luz",        min: 0,    max: 10,  step: 0.1,   def: 3,     st: [7] },
+      // Vidro canelado
+      { key: "fn",        label: "Frisos",             min: 6,    max: 120, step: 1,     def: 26,    st: [8] },
+      { key: "frefr",     label: "Refração (lente)",   min: 0,    max: 1.5, step: 0.01,  def: 0.18,  st: [8] },
+      { key: "fcurve",    label: "Curvatura do friso (dentes)", min: -1.5, max: 1.5, step: 0.01, def: 0.7, st: [8] },
+      { key: "fslant",    label: "Inclinação do reflexo", min: -0.6, max: 0.6, step: 0.005, def: 0,  st: [8] },
+      { key: "fedge",     label: "Arestas",            min: 0,    max: 1,   step: 0.01,  def: 0.6,   st: [8] },
+      { key: "forg",      label: "Formas orgânicas",   min: 0,    max: 1,   step: 0.01,  def: 1,     st: [8] },
+      { key: "fscale",    label: "Escala das formas",  min: 0.3,  max: 4,   step: 0.01,  def: 1.1,   st: [8] },
+      { key: "fshape",    label: "Luz: onda → mancha", min: 0,    max: 1,   step: 0.01,  def: 0.5,   st: [8] },
+      { key: "famp",      label: "Ondulação",          min: 0,    max: 0.5, step: 0.005, def: 0.2,   st: [8] },
+      { key: "fth",       label: "Espessura da luz",   min: 0.02, max: 0.5, step: 0.005, def: 0.13,  st: [8] },
+      { key: "fy",        label: "Altura",             min: 0,    max: 1,   step: 0.005, def: 0.5,   st: [8] },
+      { key: "fint",      label: "Intensidade",        min: 0.1,  max: 3,   step: 0.01,  def: 1.2,   st: [8] },
+      // Mármore
+      { key: "mbscale",   label: "Escala",             min: 0.3,  max: 4,   step: 0.01,  def: 1.3,   st: [9] },
+      { key: "mbwarp",    label: "Turbulência",        min: 0,    max: 8,   step: 0.05,  def: 4,     st: [9] },
+      { key: "mbcover",   label: "Área escura",        min: 0,    max: 1,   step: 0.01,  def: 0.2,   st: [9] },
+      { key: "mbtex",     label: "Textura de pincel",  min: 0,    max: 1,   step: 0.01,  def: 0.5,   st: [9] },
+      { key: "mbint",     label: "Brilho",             min: 0.3,  max: 2,   step: 0.01,  def: 1.05,  st: [9] },
+      // Linha LED
+      { key: "ly",        label: "Altura da linha",    min: 0,    max: 1,   step: 0.001, def: 0.62,  st: [10] },
+      { key: "lth",       label: "Espessura da linha", min: 0.001,max: 0.03,step: 0.0005,def: 0.004, st: [10] },
+      { key: "lup",       label: "Brilho acima",       min: 0.005,max: 0.6, step: 0.005, def: 0.12,  st: [10] },
+      { key: "ldown",     label: "Brilho abaixo",      min: 0.002,max: 0.6, step: 0.001, def: 0.12,  st: [10] },
+      { key: "lint",      label: "Intensidade",        min: 0.1,  max: 3,   step: 0.01,  def: 1.3,   st: [10] },
+      { key: "lfocus",    label: "Foco no centro",     min: 0,    max: 1,   step: 0.01,  def: 0,     st: [10] },
+      { key: "ltilt",     label: "Inclinação",         min: -0.1, max: 0.1, step: 0.0005,def: 0,     st: [10] },
+      // Todos
+      { key: "contrast",  label: "Contraste",          min: 0.4,  max: 2.5, step: 0.01,  def: 1.0,   st: [0, 1, 2, 3, 4, 6, 7, 8, 9, 10] },
+      { key: "warp",      label: "Distorção orgânica", min: 0,    max: 1,   step: 0.01,  def: 0.18 },
+    ],
+    grainSliders: [
+      { key: "grain",     label: "Quantidade", min: 0, max: 1,  step: 0.01, def: 0.3 },
+      { key: "grainSize", label: "Tamanho",    min: 1, max: 6,  step: 0.1,  def: 1.6 },
+    ],
+    finishSliders: [
+      { key: "vignette",  label: "Vinheta", min: 0, max: 1, step: 0.01, def: 0.25 },
+      { key: "dark",      label: "Dark intenso", min: 0, max: 1, step: 0.01, def: 0 },
+    ],
+  };
+
+  const DEFAULTS = {
+    colors: PRESETS[0].c.slice(),
+    style: 0,
+    layout: 0,
+    seed: 3.7,
+    grainOn: true,
+    grainColor: false,
+    animate: true,
+    mono: false,
+    size: 0,
+    cw: 2560, ch: 1440,
+    format: "png",
+  };
+  for (const group of Object.values(SLIDERS)) for (const s of group) DEFAULTS[s.key] = s.def;
+
+  const STORE_KEY = "ex5-wallpaper-v5";
+  let state = structuredClone(DEFAULTS);
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    if (saved && typeof saved === "object") state = Object.assign(state, saved);
+  } catch (e) { /* armazenamento indisponível */ }
+  if (state.ldown === 0.012) state.ldown = 0.12;   // valor padrão antigo (só para cima)
+  const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} };
+
+  // ------------------------------------------------------------------
+  // Shader
+  // ------------------------------------------------------------------
+  const VERT = `#version 300 es
+  in vec2 aPos;
+  void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+  const FRAG = `#version 300 es
+  precision highp float;
+  out vec4 outColor;
+
+  uniform vec2  uRes;
+  uniform vec3  uBg, uC0, uC1, uC2, uC3;   // fundo, núcleo -> brilho externo
+  uniform int   uStyle, uLayout;
+  // arcos
+  uniform float uCount, uReach, uOffset, uThick, uWidth, uTaper, uCurve, uBlur, uIntensity;
+  // brilho
+  uniform vec2  uPos;
+  uniform float uGSize, uGInt, uGlow2;
+  // degradê / nuvens
+  uniform float uAngle, uBend, uShift, uSpread, uTurb, uStretch, uCScale;
+  // comum
+  uniform float uContrast, uWarp, uSeed, uTime;
+  // parâmetros genéricos dos estilos extras (ondas, malha, aurora, horizonte)
+  uniform float uP[12];
+  uniform float uGrain, uGrainSize, uGrainColor, uVignette, uDark, uMono;
+
+  float hash12(vec2 p){
+    vec3 p3 = fract(vec3(p.xyx) * .1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+  float noise(vec2 p){
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3.0-2.0*f);
+    float a = hash12(i), b = hash12(i+vec2(1,0)), c = hash12(i+vec2(0,1)), d = hash12(i+vec2(1,1));
+    return mix(mix(a,b,f.x), mix(c,d,f.x), f.y);
+  }
+  float fbm(vec2 p){
+    float v = 0.0, a = 0.5;
+    mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
+    for (int i = 0; i < 5; i++){ v += a * noise(p); p = r * p * 2.03 + 11.7; a *= 0.5; }
+    return v;
+  }
+
+  // ---------- Arcos ----------
+  // u: posição lateral (-1..1), t: profundidade a partir da borda (fração do eixo)
+  float arcs(float u, float t, float tScale, float side){
+    float n = max(uCount, 1.0);
+    float v = 0.0;
+    for (int k = 0; k < 10; k++){
+      if (float(k) >= n) break;
+      float f  = n > 1.0 ? float(k) / (n - 1.0) : 0.0;
+      float sc = 1.0 - uTaper * f;
+      float pulse = sin(uTime * 0.6 + float(k) * 1.7 + side * 2.1) * 0.004;
+      float tk = uOffset + uReach * f + pulse;
+      float w  = max(uWidth * sc, 0.02);
+      float th = max(uThick * (1.0 - uTaper * 0.65 * f), 0.004);
+      float ii = uIntensity * (1.0 - uTaper * 0.7 * f);
+      float tc = tk - uCurve * u * u / max(sc, 0.2);
+      float dy = (t - tc) * tScale / th;
+      float dx = u / w;
+      v += ii * exp(-dy * dy * mix(5.0, 0.9, uBlur)) * exp(-pow(abs(dx), mix(3.2, 1.8, uBlur)));
+    }
+    return v;
+  }
+  float arcsField(vec2 p){
+    float W = uRes.x, H = uRes.y, m = min(W, H);
+    float v = 0.0;
+    if (uLayout <= 2){
+      float u = (p.x - W * 0.5) / (W * 0.5);
+      if (uLayout != 2) v += arcs(u, p.y / H, H / m, 0.0);
+      if (uLayout != 1) v += arcs(u, (H - p.y) / H, H / m, 1.0);
+    } else {
+      float u = (p.y - H * 0.5) / (H * 0.5);
+      if (uLayout != 5) v += arcs(u, p.x / W, W / m, 0.0);
+      if (uLayout != 4) v += arcs(u, (W - p.x) / W, W / m, 1.0);
+    }
+    return v;
+  }
+
+  // ---------- Brilho ----------
+  float glowField(vec2 p){
+    float m = min(uRes.x, uRes.y);
+    vec2 q = p / m, ext = uRes / m;
+    vec2 c1 = uPos * ext + vec2(sin(uTime * 0.3), cos(uTime * 0.23)) * 0.02;
+    vec2 j  = vec2(hash12(vec2(uSeed, 1.0)), hash12(vec2(uSeed, 2.0))) - 0.5;
+    vec2 c2 = (1.0 - uPos + j * 0.35) * ext + vec2(cos(uTime * 0.2), sin(uTime * 0.27)) * 0.02;
+    float d1 = length((q - c1) * vec2(1.0, 1.15)) / uGSize;
+    float d2 = length((q - c2) * vec2(0.8, 1.2)) / (uGSize * 1.35);
+    return uGInt * exp(-d1 * d1 * 1.4) + uGInt * uGlow2 * exp(-d2 * d2 * 1.4);
+  }
+
+  // ---------- Degradê / Nuvens ----------
+  float rampCoord(vec2 p, out vec2 qr){
+    float m = min(uRes.x, uRes.y);
+    vec2 q = (p - uRes * 0.5) / m;
+    float a = radians(uAngle);
+    vec2 dir = vec2(cos(a), sin(a)), perp = vec2(-dir.y, dir.x);
+    qr = vec2(dot(q, perp), dot(q, dir));
+    float ext = 0.5 * (abs(dir.x) * uRes.x + abs(dir.y) * uRes.y) / m;   // meia-extensão na direção
+    return qr.y / (ext * 2.0 * uSpread) + 0.5 - uShift;
+  }
+  float gradField(vec2 p){
+    vec2 qr;
+    float t = rampCoord(p, qr);
+    return t - uBend * qr.x * qr.x * 0.6;
+  }
+  float cloudField(vec2 p){
+    vec2 qr;
+    float t = rampCoord(p, qr);
+    vec2 np = vec2(qr.x / uStretch, qr.y) * uCScale * 2.0;
+    float n  = fbm(np + uSeed * 1.37 + vec2(uTime * 0.03, 0.0));
+    float n2 = fbm(np * 0.6 + uSeed * 2.11 - vec2(uTime * 0.02, 0.0) + 40.0);
+    return t + (n - 0.5) * uTurb + (n2 - 0.5) * uTurb * 0.6;
+  }
+
+  // ---------- Ondas ----------
+  float wavesField(vec2 p){
+    float m = min(uRes.x, uRes.y);
+    vec2 q = p / m; float W = uRes.x / m, H = uRes.y / m;
+    float n = uP[0], amp = uP[1], freq = uP[2], th = max(uP[3], 0.002), gap = uP[4], ypos = uP[5], twist = uP[6], inten = uP[7];
+    float x = q.x - W * 0.5;
+    float v = 0.0;
+    for (int k = 0; k < 16; k++){
+      if (float(k) >= n) break;
+      float fk = float(k) - (n - 1.0) * 0.5;
+      float ph = uSeed + fk * twist + uTime * 0.25;
+      float y = ypos * H + fk * gap + amp * sin(x * freq + ph) + amp * 0.35 * sin(x * freq * 2.3 - ph * 1.3 + 1.7);
+      float d = (q.y - y) / th;
+      float shade = 0.55 + 0.45 * sin(x * freq * 0.7 + ph * 0.5 + 0.8);
+      v += inten * shade * exp(-d * d);
+    }
+    return v;
+  }
+
+  // ---------- Malha ----------
+  vec3 meshColor(vec2 p){
+    float m = min(uRes.x, uRes.y);
+    vec2 q = p / m, ext = uRes / m;
+    float pw = uP[0], spreadPts = uP[1];
+    vec3 cols[5] = vec3[5](uBg, uC3, uC2, uC1, uC0);
+    vec2 base[5] = vec2[5](vec2(0.12, 0.18), vec2(0.88, 0.14), vec2(0.5, 0.52), vec2(0.15, 0.88), vec2(0.86, 0.86));
+    vec3 acc = vec3(0.0); float ws = 0.0;
+    float k = pw * pw * 0.9;
+    for (int i = 0; i < 5; i++){
+      float fi = float(i);
+      vec2 j = vec2(hash12(vec2(uSeed * 3.1 + 1.0, fi * 7.3 + 2.0)), hash12(vec2(fi * 5.1 + 3.0, uSeed * 1.9 + 4.0))) - 0.5;
+      vec2 h = base[i] + j * 0.6 * spreadPts;
+      h = 0.5 + (h - 0.5) * (0.4 + 0.6 * spreadPts);
+      h += 0.05 * vec2(sin(uTime * 0.3 + fi * 2.0), cos(uTime * 0.25 + fi * 1.3));
+      vec2 dv = (q - h * ext) / ext.y;
+      float w = exp(-dot(dv, dv) * k) + 1e-5;
+      acc += cols[i] * w; ws += w;
+    }
+    return acc / ws;
+  }
+
+  // ---------- Aurora ----------
+  float auroraField(vec2 p){
+    float m = min(uRes.x, uRes.y);
+    vec2 q = p / m, ext = uRes / m;
+    float ay = uP[0], amp = uP[1], rays = uP[2], hgt = max(uP[3], 0.01), inten = uP[4], layers = uP[5];
+    float v = 0.0;
+    for (int L = 0; L < 3; L++){
+      float fl = float(L);
+      if (fl >= layers) break;
+      float x = q.x * 0.9 + fl * 3.7 + uSeed;
+      float c = ay * ext.y + (fbm(vec2(x * 0.8 + uTime * 0.03, fl * 5.0)) - 0.5) * amp * 2.0 - fl * 0.08;
+      float d = q.y - c;                                   // > 0: abaixo da borda
+      float edge = d > 0.0 ? exp(-d * d / 0.0018) : exp(d / hgt);
+      float streak = mix(1.0, 0.25 + 1.3 * fbm(vec2(x * 16.0 + uTime * 0.05, q.y * 0.5 + fl)), rays);
+      float lat = smoothstep(0.25, 0.65, fbm(vec2(x * 0.6 + 9.0, fl * 3.0)));
+      v += inten * edge * streak * (0.25 + 0.95 * lat) * (1.0 - fl * 0.25);
+    }
+    return v;
+  }
+
+  // ---------- Linha LED ----------
+  float ledField(vec2 p){
+    float m = min(uRes.x, uRes.y);
+    vec2 q = p / m, ext = uRes / m;
+    float ly = uP[0], th = max(uP[1], 0.0005), up = max(uP[2], 0.002), down = max(uP[3], 0.002);
+    float inten = uP[4], focus = uP[5], tilt = uP[6];
+    float cx = q.x - ext.x * 0.5;
+    float y = ly * ext.y + cx * tilt;
+    float d = y - q.y;                                     // > 0: acima da linha
+    float line = exp(-d * d / (th * th));
+    float glow = d > 0.0 ? 0.55 * exp(-d / up) : 0.55 * exp(d / down);
+    float lat = mix(1.0, exp(-pow(cx / (ext.x * 0.5), 2.0) * 2.0), focus);
+    return inten * lat * (line + glow) * (1.0 + 0.03 * sin(uTime * 0.8));
+  }
+
+  // ---------- Horizonte ----------
+  float horizonField(vec2 p){
+    float m = min(uRes.x, uRes.y);
+    vec2 q = p / m, ext = uRes / m;
+    float hy = uP[0], R = uP[1], th = max(uP[2], 0.001), atmo = max(uP[3], 0.005), inten = uP[4], focus = uP[5];
+    vec2 c = vec2(ext.x * 0.5, hy * ext.y + R);
+    vec2 dv = q - c;
+    float d = length(dv) - R;                              // > 0: fora do planeta
+    float ang = atan(dv.x, -dv.y);                         // 0 no topo
+    float lit = pow(max(cos(ang), 0.0), focus) * (1.0 + 0.04 * sin(uTime * 0.8));
+    float line = exp(-d * d / (th * th));
+    float glow = d > 0.0 ? 0.55 * exp(-d / atmo) : 0.3 * exp(d / (atmo * 0.35));
+    return inten * lit * (line + glow);
+  }
+
+  // ---------- Vidro canelado ----------
+  // cena que fica "atrás" do vidro
+  float flutedScene(vec2 sp, vec2 ext){
+    float amp = uP[3], th = max(uP[4], 0.01), ypos = uP[5], shape = uP[6], org = uP[9], fsc = uP[11];
+    float cx = sp.x - ext.x * 0.5;
+    // faixa ondulada
+    float c = ypos * ext.y - cx * 0.12 + amp * sin(sp.x * 2.2 + uSeed) + amp * 0.4 * sin(sp.x * 5.1 - uSeed * 1.3 + uTime * 0.3);
+    float db = (sp.y - c) / th;
+    float band = exp(-db * db);
+    // mancha de luz
+    vec2 bc = vec2(ext.x * (0.62 + 0.08 * sin(uTime * 0.25)), ypos * ext.y);
+    vec2 dd = (sp - bc) / vec2(th * 3.2 + amp, th * 2.2);
+    float blob = exp(-dot(dd, dd));
+    // formas orgânicas grandes (luz e sombra)
+    vec2 op = sp * fsc + uSeed * 1.31;
+    float o = fbm(op + vec2(fbm(op * 0.7 + 4.0 + uTime * 0.03), fbm(op * 0.7 + 9.0)) * 1.2);
+    float organic = smoothstep(0.4, 0.74, o) * 1.45;
+    return mix(mix(band, blob, shape), organic, org);
+  }
+
+  float flutedField(vec2 p){
+    float m = min(uRes.x, uRes.y);
+    vec2 q = p / m, ext = uRes / m;
+    float n = max(uP[0], 2.0), refr = uP[1], slant = uP[2], inten = uP[7], curv = uP[8], edge = uP[10];
+    float sw = ext.x / n;                                  // largura de cada friso
+    // largura levemente irregular entre frisos
+    float xw = q.x + sw * 0.18 * sin(q.x / sw * 0.9 + uSeed);
+    float u = fract(xw / sw);                              // posição dentro do friso (0..1)
+    float off = u - 0.5;
+    // lente cilíndrica: estica/espelha a cena dentro do friso
+    float lens = off * sw * refr * 5.0 + sign(off) * off * off * sw * refr * 6.0;
+    float xs = q.x + lens;
+    // curvatura: arcos/dentes que se encontram em ponta na divisa dos frisos
+    float ys = q.y + off * slant + (off * off * 4.0 - 0.33) * curv * 0.35;
+    float v = flutedScene(vec2(xs, ys), ext) * inten;
+    // volume do friso
+    float rib = sin(u * 3.14159);
+    v *= 0.72 + 0.28 * rib;
+    // arestas: fenda escura + filete de luz logo ao lado
+    float dEdge = min(u, 1.0 - u);
+    v *= 1.0 - edge * 0.85 * exp(-pow(dEdge / 0.03, 2.0));
+    v += edge * 0.45 * exp(-pow((u - 0.07) / 0.025, 2.0)) * (0.15 + v);
+    return v;
+  }
+
+  // ---------- Mármore ----------
+  float marbleField(vec2 p){
+    float m = min(uRes.x, uRes.y);
+    vec2 q = p / m, ext = uRes / m;
+    float sc = uP[0], warpS = uP[1], cover = uP[2], tex = uP[3], inten = uP[4];
+    vec2 s = q * sc + uSeed;
+    vec2 a = vec2(fbm(s + vec2(0.0, uTime * 0.02)), fbm(s + vec2(5.2, 1.3)));
+    vec2 b = vec2(fbm(s + warpS * a + vec2(1.7, 9.2) + uTime * 0.03), fbm(s + warpS * a + vec2(8.3, 2.8)));
+    float f = fbm(s + warpS * b);
+    // estrias finas seguindo o fluxo (pinceladas)
+    float streak = sin(f * 55.0 + b.x * 18.0) * 0.5 + 0.5;
+    float grit = noise(q * 260.0 + b * 30.0);
+    float t = smoothstep(0.2, 0.95, f) + (streak - 0.5) * tex * 0.22 + (grit - 0.5) * tex * 0.12;
+    // grande área escura (baixa frequência, puxada para baixo)
+    float big = fbm(q * 0.5 + uSeed * 0.7 + 3.0 + b * 0.4);
+    float mask = smoothstep(-0.15, 0.25, big - cover + (0.5 - q.y / ext.y) * 0.5);
+    return t * mask * inten;
+  }
+
+  vec3 arcMap(float t){
+    vec3 col = uBg;
+    col = mix(col, uC3, smoothstep(0.07, 0.34, t));
+    col = mix(col, uC2, smoothstep(0.30, 0.52, t));
+    col = mix(col, uC1, smoothstep(0.50, 0.74, t));
+    col = mix(col, uC0, smoothstep(0.76, 0.99, t));
+    return col;
+  }
+  vec3 ramp(float t){
+    t = clamp(t, 0.0, 1.0) * 4.0;
+    vec3 col = mix(uBg, uC3, clamp(t, 0.0, 1.0));
+    col = mix(col, uC2, clamp(t - 1.0, 0.0, 1.0));
+    col = mix(col, uC1, clamp(t - 2.0, 0.0, 1.0));
+    col = mix(col, uC0, clamp(t - 3.0, 0.0, 1.0));
+    return col;
+  }
+
+  void main(){
+    vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);   // origem no topo
+    float W = uRes.x, H = uRes.y, m = min(W, H);
+
+    // distorção orgânica (independente da resolução)
+    vec2 q = px / m;
+    vec2 wv = vec2(
+      noise(q * 2.2 + uSeed + uTime * 0.05),
+      noise(q * 2.2 + uSeed * 1.73 + 17.0 - uTime * 0.04)
+    ) - 0.5;
+    vec2 wv2 = vec2(noise(q * 6.0 + uSeed * 3.1), noise(q * 6.0 + uSeed * 2.3 + 5.0)) - 0.5;
+    vec2 p = px + (wv * 0.16 + wv2 * 0.03) * uWarp * m;
+
+    // granulado
+    float gs = max(uGrainSize * m / 1440.0, 1.0);
+    vec2 cell = floor(gl_FragCoord.xy / gs);
+    float g  = hash12(cell + uSeed * 91.7);
+    vec3 gc = vec3(g, hash12(cell + 37.1 + uSeed), hash12(cell + 71.9 + uSeed));
+
+    vec3 col;
+    if (uStyle == 5){
+      col = meshColor(p);
+    } else if (uStyle <= 1 || (uStyle >= 4 && uStyle != 9)){
+      float v = uStyle == 0 ? arcsField(p)
+              : uStyle == 1 ? glowField(p)
+              : uStyle == 4 ? wavesField(p)
+              : uStyle == 6 ? auroraField(p)
+              : uStyle == 8 ? flutedField(p)
+              : uStyle == 10 ? ledField(p)
+              : horizonField(p);
+      float t = 1.0 - exp(-v * 1.15);
+      t = pow(clamp(t, 0.0, 1.0), uContrast);
+      t += (g - 0.5) * uGrain * 0.22;              // granulado “contamina” as transições
+      col = arcMap(clamp(t, 0.0, 1.0));
+    } else {
+      float t = uStyle == 2 ? gradField(p) : uStyle == 9 ? marbleField(p) : cloudField(p);
+      t = pow(clamp(t, 0.0, 1.0), uContrast);
+      t += (g - 0.5) * uGrain * 0.1;
+      col = ramp(t);
+    }
+
+    // preto e cinza: tira a cor e limita o brilho a um cinza médio
+    if (uMono > 0.5){
+      float l = mix(dot(col, vec3(0.2126, 0.7152, 0.0722)), max(col.r, max(col.g, col.b)), 0.5);
+      col = vec3(smoothstep(0.04, 0.8, l) * 0.88);       // curva em S: pretos firmes, luzes até cinza claro
+    }
+
+    // dark intenso: mais saturação, sombras e médios afundados, picos preservados
+    if (uDark > 0.0){
+      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = max(mix(vec3(l), col, 1.0 + uDark * 0.7), 0.0);
+      col = pow(col, vec3(1.0 + uDark * 1.6)) * (1.0 + uDark * 0.25);
+    }
+
+    // vinheta
+    vec2 uv = gl_FragCoord.xy / uRes - 0.5;
+    uv.x *= W / m; uv.y *= H / m;
+    float vig = smoothstep(1.25, 0.25, length(uv) * 1.1);
+    col *= mix(1.0, vig, uVignette);
+
+    // granulado de luminância
+    vec3 grain = mix(vec3(g), gc, uGrainColor * (1.0 - uMono)) - 0.5;
+    col += grain * uGrain * 0.28 * (1.0 - uDark * 0.5);
+
+    // dither leve contra banding
+    col += (hash12(gl_FragCoord.xy + 13.7) - 0.5) / 255.0;
+
+    outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  const hex2rgb = h => {
+    const n = parseInt(h.slice(1), 16);
+    return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+  };
+
+  function createRenderer(canvas, preserve) {
+    const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: !!preserve, premultipliedAlpha: false });
+    if (!gl) throw new Error("WebGL2 não disponível neste navegador.");
+    const sh = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    gl.useProgram(prog);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, "aPos");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const U = {};
+    const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(prog, i).name; U[name] = gl.getUniformLocation(prog, name); }
+
+    return {
+      gl,
+      maxSize: Math.min(gl.getParameter(gl.MAX_VIEWPORT_DIMS)[0], gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)),
+      draw(s, time) {
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.uniform2f(U.uRes, canvas.width, canvas.height);
+        const [bg, c0, c1, c2, c3] = s.colors.map(hex2rgb);
+        gl.uniform3fv(U.uBg, bg); gl.uniform3fv(U.uC0, c0); gl.uniform3fv(U.uC1, c1);
+        gl.uniform3fv(U.uC2, c2); gl.uniform3fv(U.uC3, c3);
+        gl.uniform1f(U.uCount, s.count);
+        gl.uniform1f(U.uReach, s.reach);
+        gl.uniform1f(U.uOffset, s.offset);
+        gl.uniform1f(U.uThick, s.thick);
+        gl.uniform1f(U.uWidth, s.width);
+        gl.uniform1f(U.uTaper, s.taper);
+        gl.uniform1f(U.uCurve, s.curve);
+        gl.uniform1f(U.uIntensity, s.intensity);
+        gl.uniform1f(U.uBlur, s.blur);
+        gl.uniform1i(U.uStyle, +s.style);
+        gl.uniform2f(U.uPos, s.gx, s.gy);
+        gl.uniform1f(U.uGSize, s.gsize);
+        gl.uniform1f(U.uGInt, s.gint);
+        gl.uniform1f(U.uGlow2, s.glow2);
+        gl.uniform1f(U.uAngle, s.angle);
+        gl.uniform1f(U.uBend, s.bend);
+        gl.uniform1f(U.uShift, s.shift);
+        gl.uniform1f(U.uSpread, s.spread);
+        gl.uniform1f(U.uTurb, s.turb);
+        gl.uniform1f(U.uStretch, s.stretch);
+        gl.uniform1f(U.uCScale, s.cscale);
+        const keys = (STYLES[+s.style] && STYLES[+s.style].params) || [];
+        const P = new Float32Array(12);
+        keys.forEach((k, i) => P[i] = s[k]);
+        if (U["uP[0]"]) gl.uniform1fv(U["uP[0]"], P);
+        gl.uniform1f(U.uContrast, s.contrast);
+        gl.uniform1f(U.uWarp, s.warp);
+        gl.uniform1f(U.uSeed, s.seed);
+        gl.uniform1f(U.uTime, time);
+        gl.uniform1f(U.uGrain, s.grainOn ? s.grain : 0);
+        gl.uniform1f(U.uGrainSize, s.grainSize);
+        gl.uniform1f(U.uGrainColor, s.grainColor ? 1 : 0);
+        gl.uniform1f(U.uVignette, s.vignette);
+        gl.uniform1f(U.uDark, s.dark);
+        gl.uniform1f(U.uMono, s.mono ? 1 : 0);
+        gl.uniform1i(U.uLayout, +s.layout);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      },
+      dispose() { gl.getExtension("WEBGL_lose_context")?.loseContext(); },
+    };
+  }
+
+  // ------------------------------------------------------------------
+  // UI
+  // ------------------------------------------------------------------
+  const $ = id => document.getElementById(id);
+  const canvas = $("preview");
+  let renderer;
+  try { renderer = createRenderer(canvas, false); }
+  catch (e) { $("screen").innerHTML = `<p class="err">${e.message}</p>`; return; }
+
+  let dirty = true;
+  const changed = () => { dirty = true; save(); };
+
+  // estilos
+  const styleBtns = STYLES.map((st, i) => {
+    const b = document.createElement("button");
+    b.className = "style-btn";
+    b.style.background = st.thumb;
+    b.textContent = st.name;
+    b.onclick = () => {
+      if (state.style === i) return;
+      state.style = i;
+      // mantém as cores escolhidas pelo usuário ao trocar de estilo
+      Object.assign(state, st.set);
+      syncAll(); changed();
+    };
+    $("styles").append(b);
+    return b;
+  });
+
+  // presets
+  PRESETS.forEach(p => {
+    const b = document.createElement("button");
+    b.className = "preset";
+    b.innerHTML = `<span class="bar" style="background:linear-gradient(90deg, ${p.c[0]} 0 12%, ${p.c[4]}, ${p.c[3]}, ${p.c[2]}, ${p.c[1]})"></span>${p.name}`;
+    b.onclick = () => { state.colors = p.c.slice(); syncColors(); changed(); };
+    $("presets").append(b);
+  });
+
+  // cores
+  const colorInputs = COLOR_LABELS.map((lab, i) => {
+    const wrap = document.createElement("label");
+    wrap.className = "swatch";
+    const inp = document.createElement("input");
+    inp.type = "color";
+    inp.oninput = () => { state.colors[i] = inp.value; changed(); };
+    const txt = document.createElement("span");
+    txt.textContent = lab;
+    wrap.append(inp, txt);
+    $("colors").append(wrap);
+    return { inp, txt, wrap };
+  });
+  const syncColors = () => {
+    const ramp = [2, 3, 5, 9].includes(+state.style);
+    colorInputs.forEach(({ inp, txt, wrap }, i) => {
+      inp.value = state.colors[i];
+      txt.textContent = ramp ? RAMP_LABELS[i] : COLOR_LABELS[i];
+      wrap.style.order = ramp ? RAMP_ORDER[i] : i;
+    });
+  };
+
+  $("randColors").onclick = () => {
+    const h = Math.random() * 360;
+    const hsl = (hh, s, l) => {
+      s /= 100; l /= 100;
+      const k = n => (n + hh / 30) % 12, a = s * Math.min(l, 1 - l);
+      const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+      return "#" + [f(0), f(8), f(4)].map(x => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+    };
+    const step = 50 + Math.random() * 70;
+    state.colors = [
+      hsl(h + 200, 15, 7 + Math.random() * 5),
+      hsl(h, 90, 88),
+      hsl(h + step, 85, 64),
+      hsl(h + step * 2, 85, 56),
+      hsl(h + step * 3, 70, 45),
+    ];
+    syncColors(); changed();
+  };
+  $("flipColors").onclick = () => {
+    const [bg, ...rest] = state.colors;
+    state.colors = [bg, ...rest.reverse()];
+    syncColors(); changed();
+  };
+
+  // sliders
+  const sliderEls = {};
+  const fmt = (v, step) => step >= 1 ? String(v) : (+v).toFixed(step < 0.01 ? 3 : 2);
+  for (const [host, list] of Object.entries(SLIDERS)) {
+    for (const s of list) {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = `<label for="s_${s.key}">${s.label}</label><output></output>
+        <input type="range" id="s_${s.key}" min="${s.min}" max="${s.max}" step="${s.step}">`;
+      const inp = row.querySelector("input"), out = row.querySelector("output");
+      inp.oninput = () => { state[s.key] = +inp.value; out.value = fmt(inp.value, s.step); changed(); };
+      inp.ondblclick = () => { state[s.key] = s.def; syncAll(); changed(); };
+      sliderEls[s.key] = { inp, out, s, row };
+      $(host).append(row);
+    }
+  }
+
+  // toggles / selects
+  const bindCheck = (id) => { $(id).onchange = () => { state[id] = $(id).checked; syncGrain(); changed(); }; };
+  ["grainOn", "grainColor", "animate", "mono"].forEach(bindCheck);
+  const syncGrain = () => {
+    ["grain", "grainSize"].forEach(k => sliderEls[k].inp.disabled = !state.grainOn);
+    $("grainColor").disabled = !state.grainOn;
+  };
+  $("layout").onchange = () => { state.layout = +$("layout").value; changed(); };
+  $("newSeed").onclick = () => { state.seed = +(Math.random() * 100).toFixed(2); changed(); };
+
+  SIZES.forEach((sz, i) => { const o = new Option(sz.label, i); $("size").add(o); });
+  $("size").onchange = () => { state.size = +$("size").value; syncSize(); changed(); layout(); };
+  ["cw", "ch"].forEach(id => $(id).oninput = () => {
+    const v = Math.round(+$(id).value);
+    if (v >= 320 && v <= 8192) { state[id] = v; changed(); layout(); }
+  });
+  $("format").onchange = () => { state.format = $("format").value; save(); };
+  const syncSize = () => { $("customSize").hidden = SIZES[state.size].w !== 0; };
+
+  $("reset").onclick = () => { state = structuredClone(DEFAULTS); syncAll(); changed(); layout(); };
+
+  function exportSize() {
+    const sz = SIZES[state.size] || SIZES[0];
+    return sz.w ? { w: sz.w, h: sz.h } : { w: state.cw, h: state.ch };
+  }
+
+  function syncAll() {
+    syncColors();
+    for (const { inp, out, s } of Object.values(sliderEls)) { inp.value = state[s.key]; out.value = fmt(state[s.key], s.step); }
+    $("grainOn").checked = state.grainOn;
+    $("grainColor").checked = state.grainColor;
+    $("animate").checked = state.animate;
+    $("mono").checked = !!state.mono;
+    $("layout").value = state.layout;
+    $("size").value = state.size;
+    $("cw").value = state.cw; $("ch").value = state.ch;
+    $("format").value = state.format;
+    styleBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(i === +state.style)));
+    for (const { row, s } of Object.values(sliderEls)) row.hidden = !!s.st && !s.st.includes(+state.style);
+    $("layoutField").hidden = +state.style !== 0;
+    syncGrain(); syncSize();
+  }
+
+  // ------------------------------------------------------------------
+  // Prévia: mantém a proporção do tamanho de exportação
+  // ------------------------------------------------------------------
+  function layout() {
+    const { w, h } = exportSize();
+    const vp = $("viewport").getBoundingClientRect();
+    const scale = Math.min(vp.width / w, vp.height / h);
+    const cssW = Math.max(1, Math.floor(w * scale)), cssH = Math.max(1, Math.floor(h * scale));
+    const scr = $("screen");
+    scr.style.width = cssW + "px"; scr.style.height = cssH + "px";
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.min(Math.round(cssW * dpr), w);
+    canvas.height = Math.min(Math.round(cssH * dpr), h);
+    $("meta").textContent = `${w} × ${h} px`;
+    dirty = true;
+  }
+  new ResizeObserver(layout).observe($("viewport"));
+
+  let time = 0, last = performance.now();
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    if (state.animate) { time += dt; dirty = true; }
+    if (dirty) { renderer.draw(state, time); dirty = false; }
+    requestAnimationFrame(frame);
+  }
+
+  // ------------------------------------------------------------------
+  // Exportação em alta resolução
+  // ------------------------------------------------------------------
+  $("export").onclick = async () => {
+    const btn = $("export");
+    const { w, h } = exportSize();
+    if (w > renderer.maxSize || h > renderer.maxSize) {
+      alert(`Seu navegador suporta no máximo ${renderer.maxSize}px por lado.`);
+      return;
+    }
+    btn.disabled = true; btn.textContent = "Gerando…";
+    await new Promise(r => setTimeout(r, 30));
+    const off = document.createElement("canvas");
+    off.width = w; off.height = h;
+    let r;
+    try {
+      r = createRenderer(off, true);
+      r.draw(state, time);
+      const type = state.format === "jpeg" ? "image/jpeg" : "image/png";
+      const blob = await new Promise(res => off.toBlob(res, type, 0.95));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `wallpaper-ex5-${w}x${h}.${state.format === "jpeg" ? "jpg" : "png"}`;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(openThanks, 700);
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } catch (e) {
+      alert("Não foi possível exportar: " + e.message);
+    } finally {
+      r?.dispose();
+      btn.disabled = false; btn.textContent = "Baixar wallpaper";
+    }
+  };
+
+  // ------------------------------------------------------------------
+  // Modal de agradecimento + Pix
+  // ------------------------------------------------------------------
+  const PIX = {
+    key: "10523509685",                 // CPF
+    name: "GERADOR WALLPAPER",          // até 25 caracteres, sem acentos
+    city: "BRASIL",                     // até 15 caracteres, sem acentos
+  };
+  const CONTACT_EMAIL = "matheuxdesigner@gmail.com";
+
+  // Monta o "BR Code" do Pix (padrão EMV do Banco Central), sem valor fixo
+  function pixPayload({ key, name, city }) {
+    const f = (id, v) => id + String(v.length).padStart(2, "0") + v;
+    const mai = f("00", "br.gov.bcb.pix") + f("01", key);
+    let p = f("00", "01") + f("26", mai) + f("52", "0000") + f("53", "986") + f("58", "BR") +
+            f("59", name.slice(0, 25)) + f("60", city.slice(0, 15)) + f("62", f("05", "***")) + "6304";
+    let crc = 0xFFFF;                    // CRC16-CCITT
+    for (let i = 0; i < p.length; i++) {
+      crc ^= p.charCodeAt(i) << 8;
+      for (let b = 0; b < 8; b++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+    }
+    return p + crc.toString(16).toUpperCase().padStart(4, "0");
+  }
+  const PIX_CODE = pixPayload(PIX);
+
+  $("pixKey").textContent = PIX.key;
+  $("mailLink").textContent = CONTACT_EMAIL;
+  $("mailLink").href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Sugestão – Gerador de Wallpaper EX5")}`;
+
+  // Gerador de QR Code embutido (modo byte, correção M, versões 1–10) — funciona offline
+  function qrMatrix(text) {
+    const bytes = Array.from(new TextEncoder().encode(text));
+    // [codewords totais, EC por bloco, nº de blocos] para nível M
+    const T = [null, [26,10,1],[44,16,1],[70,26,1],[100,18,2],[134,24,2],[172,16,4],[196,18,4],[242,22,4],[292,22,5],[346,26,5]];
+    const ALIGN = [null, [], [6,18], [6,22], [6,26], [6,30], [6,34], [6,22,38], [6,24,42], [6,26,46], [6,28,50]];
+    let ver = 1;
+    for (; ver <= 10; ver++) {
+      const [raw, ec, nb] = T[ver];
+      const cc = ver < 10 ? 8 : 16;
+      if (4 + cc + bytes.length * 8 <= (raw - ec * nb) * 8) break;
+    }
+    if (ver > 10) throw new Error("texto longo demais para o QR");
+    const [raw, ecLen, numBlocks] = T[ver];
+    const dataCap = raw - ecLen * numBlocks;
+    // bits de dados
+    const bits = [];
+    const put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
+    put(4, 4); put(bytes.length, ver < 10 ? 8 : 16); bytes.forEach(b => put(b, 8));
+    put(0, Math.min(4, dataCap * 8 - bits.length));
+    while (bits.length % 8) bits.push(0);
+    const data = [];
+    for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+    for (let pad = 0xEC; data.length < dataCap; pad ^= 0xEC ^ 0x11) data.push(pad);
+    // Reed-Solomon
+    const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z & 0xFF; };
+    const div = new Array(ecLen).fill(0); div[ecLen - 1] = 1;
+    for (let i = 0, root = 1; i < ecLen; i++) {
+      for (let j = 0; j < ecLen; j++) { div[j] = mul(div[j], root); if (j + 1 < ecLen) div[j] ^= div[j + 1]; }
+      root = mul(root, 2);
+    }
+    const rem = d => { const r = new Array(ecLen).fill(0); for (const b of d) { const f = b ^ r.shift(); r.push(0); div.forEach((c, i) => r[i] ^= mul(c, f)); } return r; };
+    const numShort = numBlocks - raw % numBlocks, shortLen = Math.floor(raw / numBlocks);
+    const blocks = [];
+    for (let i = 0, k = 0; i < numBlocks; i++) {
+      const dat = data.slice(k, k + shortLen - ecLen + (i < numShort ? 0 : 1));
+      k += dat.length;
+      const ecc = rem(dat);
+      if (i < numShort) dat.push(0);
+      blocks.push(dat.concat(ecc));
+    }
+    const cw = [];
+    for (let i = 0; i < blocks[0].length; i++)
+      blocks.forEach((b, j) => { if (i !== shortLen - ecLen || j >= numShort) cw.push(b[i]); });
+    // matriz
+    const N = ver * 4 + 17;
+    const M = Array.from({ length: N }, () => new Array(N).fill(false));
+    const F = Array.from({ length: N }, () => new Array(N).fill(false));
+    const set = (x, y, v) => { M[y][x] = v; F[y][x] = true; };
+    for (let i = 0; i < N; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    const finder = (cx, cy) => {
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const x = cx + dx, y = cy + dy, d = Math.max(Math.abs(dx), Math.abs(dy));
+        if (x >= 0 && x < N && y >= 0 && y < N) set(x, y, d !== 2 && d !== 4);
+      }
+    };
+    finder(3, 3); finder(N - 4, 3); finder(3, N - 4);
+    const al = ALIGN[ver], L = al.length;
+    for (let i = 0; i < L; i++) for (let j = 0; j < L; j++) {
+      if ((i === 0 && j === 0) || (i === 0 && j === L - 1) || (i === L - 1 && j === 0)) continue;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++)
+        set(al[i] + dx, al[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }
+    const drawFormat = mask => {
+      const d = (0 << 3) | mask;                         // nível M = 00
+      let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+      const b = ((d << 10) | r) ^ 0x5412, g = i => ((b >>> i) & 1) === 1;
+      for (let i = 0; i <= 5; i++) set(8, i, g(i));
+      set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8));
+      for (let i = 9; i < 15; i++) set(14 - i, 8, g(i));
+      for (let i = 0; i < 8; i++) set(N - 1 - i, 8, g(i));
+      for (let i = 8; i < 15; i++) set(8, N - 15 + i, g(i));
+      set(8, N - 8, true);
+    };
+    drawFormat(0);
+    if (ver >= 7) {
+      let r = ver; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25);
+      const b = (ver << 12) | r;
+      for (let i = 0; i < 18; i++) {
+        const v = ((b >>> i) & 1) === 1, a = N - 11 + i % 3, c = Math.floor(i / 3);
+        set(a, c, v); set(c, a, v);
+      }
+    }
+    // dados em zigue-zague
+    let bi = 0;
+    for (let right = N - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let vert = 0; vert < N; vert++) for (let j = 0; j < 2; j++) {
+        const x = right - j, up = ((right + 1) & 2) === 0, y = up ? N - 1 - vert : vert;
+        if (!F[y][x] && bi < cw.length * 8) { M[y][x] = ((cw[bi >>> 3] >>> (7 - (bi & 7))) & 1) === 1; bi++; }
+      }
+    }
+    // máscaras: escolhe a de menor penalidade
+    const masks = [
+      (x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+      (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => (x * y) % 2 + (x * y) % 3 === 0,
+      (x, y) => ((x * y) % 2 + (x * y) % 3) % 2 === 0, (x, y) => ((x + y) % 2 + (x * y) % 3) % 2 === 0,
+    ];
+    const applyMask = m => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!F[y][x] && masks[m](x, y)) M[y][x] = !M[y][x]; };
+    const penalty = () => {
+      let p = 0, dark = 0;
+      for (let y = 0; y < N; y++) for (const horiz of [true, false]) {
+        let run = 0, prev = null;
+        for (let x = 0; x < N; x++) {
+          const v = horiz ? M[y][x] : M[x][y];
+          if (v === prev) { run++; if (run === 5) p += 3; else if (run > 5) p++; } else { run = 1; prev = v; }
+        }
+      }
+      for (let y = 0; y < N - 1; y++) for (let x = 0; x < N - 1; x++) {
+        const v = M[y][x];
+        if (v === M[y][x + 1] && v === M[y + 1][x] && v === M[y + 1][x + 1]) p += 3;
+      }
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (M[y][x]) dark++;
+      return p + Math.floor(Math.abs(dark * 20 - N * N * 10) / (N * N)) * 10;
+    };
+    let best = 0, bestP = Infinity;
+    for (let m = 0; m < 8; m++) {
+      applyMask(m); drawFormat(m);
+      const pn = penalty();
+      if (pn < bestP) { bestP = pn; best = m; }
+      applyMask(m);
+    }
+    applyMask(best); drawFormat(best);
+    return M;
+  }
+
+  function qrSvg(text) {
+    const M = qrMatrix(text), N = M.length, q = 4;
+    let d = "";
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (M[y][x]) d += `M${x + q} ${y + q}h1v1h-1z`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${N + 2 * q} ${N + 2 * q}" shape-rendering="crispEdges" role="img" aria-label="QR Code Pix"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  }
+
+  let qrDone = false;
+  function renderQr() {
+    if (qrDone) return;
+    try { $("pixQr").innerHTML = qrSvg(PIX_CODE); qrDone = true; }
+    catch (e) { $("pixQr").textContent = "Use o botão “Copiar código Pix”."; }
+  }
+
+  const thanks = $("thanks");
+  let lastFocus = null;
+  function openThanks() {
+    renderQr();
+    lastFocus = document.activeElement;
+    thanks.hidden = false;
+    requestAnimationFrame(() => thanks.classList.add("open"));
+    $("thanksClose").focus();
+  }
+  function closeThanks() {
+    thanks.classList.remove("open");
+    setTimeout(() => { thanks.hidden = true; lastFocus?.focus?.(); }, 200);
+  }
+  $("thanksClose").onclick = closeThanks;
+  thanks.addEventListener("click", e => { if (e.target === thanks) closeThanks(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !thanks.hidden) closeThanks(); });
+  $("copyPix").onclick = async () => {
+    const btn = $("copyPix");
+    try {
+      await navigator.clipboard.writeText(PIX_CODE);
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = PIX_CODE; document.body.append(ta); ta.select();
+      try { document.execCommand("copy"); } catch (_) {}
+      ta.remove();
+    }
+    btn.textContent = "Código copiado! ✓";
+    setTimeout(() => btn.textContent = "Copiar código Pix (copia e cola)", 2000);
+  };
+
+  syncAll();
+  layout();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
